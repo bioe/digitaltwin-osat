@@ -5,7 +5,7 @@ import { AI_STAGES, world, type Tool } from '../sim/world'
 import { thumbnail } from '../ui/thumbs'
 import { BRAND, BRAND_SUB } from '../ui/brand'
 import { MODE_TINT } from './Building'
-import { STATUS_HEX } from './materials'
+import { OFF_HEX, STATUS_HEX } from './materials'
 
 /**
  * The war-room video wall: the same command-centre layout as the app.
@@ -67,6 +67,7 @@ function dot(g: CanvasRenderingContext2D, x: number, y: number, r: number, c: st
 function stateOf(t: Tool): [string, string] {
   if (t.alarm?.ai) return ['AI recovery', AMBER]
   if (t.state === 'alarm') return ['Down', STATUS_HEX.alarm]
+  if (world.drained(t)) return ['Off', OFF_HEX]
   if (t.state === 'idle') return ['Idle', STATUS_HEX.idle]
   return ['Running', STATUS_HEX.run]
 }

@@ -1,11 +1,14 @@
 import { DAILY_TARGET, PROCESSES } from '../data/processes'
 import { pathAt } from '../layout/path'
+import { DEFAULT_SETTINGS, yieldFactor, type SimSettings } from './settings'
 import { BASE_CONFIG, World, type SimConfig } from './world'
 
 /** One what-if run: settings, a fixed seed (common random numbers across runs), warm-up and measured steps. */
 export interface RunRequest {
   id: string
   cfg: SimConfig
+  /** Machine and transport settings (the page's saved settings; defaults if absent). */
+  settings?: SimSettings
   seed: number
   warm: number
   steps: number
@@ -87,8 +90,11 @@ function busyArv(w: World) {
 
 async function run(req: RunRequest, post: (m: WorkerOut) => void) {
   const { id, cfg, seed, warm, steps, live } = req
+  const settings = req.settings ?? DEFAULT_SETTINGS
+  // good units: lot completions scaled by the line yield against the plan
+  const unitsPerLot = UNITS_PER_LOT * yieldFactor(settings)
   Math.random = mulberry32(seed)
-  const w = new World(cfg, { lean: true })
+  const w = new World(cfg, { lean: true, settings })
   const prod = w.tools.filter(t => !t.aux)
   const total = warm + steps
   const started = performance.now()
@@ -130,7 +136,7 @@ async function run(req: RunRequest, post: (m: WorkerOut) => void) {
           progress: (i + 1) / total,
           min: w.t / 60,
           point: {
-            uph: rate * UNITS_PER_LOT,
+            uph: rate * unitsPerLot,
             wip: wipOf(w, prod),
             ohtUtil: busyOht(w) * 100,
             arvUtil: busyArv(w) * 100,
@@ -157,7 +163,7 @@ async function run(req: RunRequest, post: (m: WorkerOut) => void) {
     type: 'result',
     result: {
       id,
-      uph: ((((w.stepDone - done0) / STEPS_IN_LINE) * 3600) / (w.t - t0)) * UNITS_PER_LOT,
+      uph: ((((w.stepDone - done0) / STEPS_IN_LINE) * 3600) / (w.t - t0)) * unitsPerLot,
       starved: starved / n,
       ohtUtil: (ohtBusy / n) * 100,
       arvUtil: (arvBusy / n) * 100,

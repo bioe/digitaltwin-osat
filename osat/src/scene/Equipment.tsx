@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { world, type Tool } from '../sim/world'
 import { useUI } from '../store'
 import { Instanced, setPose } from './Instanced'
-import { STATUS } from './materials'
+import { OFF_COLOR, STATUS } from './materials'
 import { decal } from './decal'
 import { hullOf } from './hull'
 
@@ -60,7 +60,7 @@ function StatusPads({ tools }: { tools: Tool[] }) {
       obj.updateMatrix()
       ring.current?.setMatrixAt(i, obj.matrix)
       fill.current?.setMatrixAt(i, obj.matrix)
-      c.copy(ai ? AI_COLOR : STATUS[t.state])
+      c.copy(ai ? AI_COLOR : world.drained(t) ? OFF_COLOR : STATUS[t.state])
       if (t.state === 'alarm') c.multiplyScalar(0.55 + 0.45 * Math.abs(Math.sin(T * 4)))
       ring.current?.setColorAt(i, c)
       fill.current?.setColorAt(i, c)

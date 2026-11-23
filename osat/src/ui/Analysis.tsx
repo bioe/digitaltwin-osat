@@ -4,6 +4,7 @@ import { DAILY_TARGET } from '../data/processes'
 import type { LivePoint, LiveTick, RunRequest, RunResult, WorkerOut } from '../sim/analysis.worker'
 import { STATUS_HEX } from '../scene/materials'
 import { BASE_CONFIG, world, type SimConfig } from '../sim/world'
+import { settingsKey } from '../sim/settings'
 import { useUI } from '../store'
 import { fmt } from './bits'
 
@@ -56,7 +57,8 @@ const SWEEPS: Sweep[] = [
   },
 ]
 
-const idOf = (c: SimConfig) => `${c.oht}/${c.arv}/${c.operators}/${c.techs}/${c.takt}`
+/** Run key: scenario + the live line's settings (results recompute after a settings change). */
+const idOf = (c: SimConfig) => `${c.oht}/${c.arv}/${c.operators}/${c.techs}/${c.takt}@${settingsKey(world.settings)}`
 
 /** Results survive closing the page; a small worker pool fills them in. */
 const store = {
@@ -97,7 +99,7 @@ function request(cfg: SimConfig, front = false) {
   const id = idOf(cfg)
   if (store.results.has(id) || store.pending.has(id)) return id
   store.pending.add(id)
-  const req = { id, cfg, seed: SEED, warm: WARM, steps: STEPS }
+  const req: RunRequest = { id, cfg, settings: world.settings, seed: SEED, warm: WARM, steps: STEPS }
   if (front) store.queue.unshift(req)
   else store.queue.push(req)
   emit()
@@ -161,7 +163,7 @@ function startLive(scn: SimConfig) {
       }
       emitLive()
     }
-    w.postMessage({ id: idOf(run.cfg), cfg: run.cfg, seed: SEED, warm: WARM, steps: STEPS, live: { every: 25, wallMs: LIVE_WALL_MS } } satisfies RunRequest)
+    w.postMessage({ id: idOf(run.cfg), cfg: run.cfg, settings: world.settings, seed: SEED, warm: WARM, steps: STEPS, live: { every: 25, wallMs: LIVE_WALL_MS } } satisfies RunRequest)
     live.workers.push(w)
   }
   emitLive()

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { PROCESSES } from '../data/processes'
-import { STATUS_HEX } from '../scene/materials'
-import type { Tool } from '../sim/world'
+import { OFF_HEX, STATUS_HEX } from '../scene/materials'
+import { world, type Tool } from '../sim/world'
 import { useTick, useUI } from '../store'
 import { thumbnail } from './thumbs'
 
@@ -10,6 +10,7 @@ const RANK = { alarm: 0, idle: 1, run: 2 } as const
 function toolStateLabel(t: Tool): { text: string; color: string } {
   if (t.alarm?.ai) return { text: 'AI recovery', color: '#fbbf24' }
   if (t.state === 'alarm') return { text: 'Down', color: STATUS_HEX.alarm }
+  if (world.drained(t)) return { text: 'Off', color: OFF_HEX }
   if (t.state === 'idle') return { text: 'Idle', color: STATUS_HEX.idle }
   return { text: 'Running', color: STATUS_HEX.run }
 }

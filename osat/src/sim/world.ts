@@ -7,6 +7,7 @@ import { ahead, makePath, pathAt, project, roundCorners, type P2, type Path } fr
 import type { Vec3 } from '../models/dsl'
 import { ALARMS } from './alarms'
 import { PARAMS, PRODUCTS, RECIPES } from './params'
+import { DEFAULT_SETTINGS, alarmGapFactor, isOff, loadSettings, perfFor, toolMachine, yieldFactor, type SimSettings } from './settings'
 
 export type State = 'run' | 'idle' | 'alarm'
 
@@ -38,6 +39,9 @@ export interface Alarm {
   by?: string
   ai?: AiRecovery
 }
+
+/** Status text of a switched-off, empty tool. */
+export const OFF_REASON = 'Switched off (settings)'
 
 export const AI_STAGES = ['Detect anomaly', 'AI diagnosis', 'Generate recovery plan', 'Execute & validate', 'Resolved · auto close']
 const AI_STAGE_S = [1.5, 3, 2.5, 4]
@@ -88,6 +92,14 @@ export interface Tool extends ToolPlace {
   params: { label: string; nominal: number; tol: number; unit: string; dec: number; value: number }[]
   nextAlarm: number
   perf: number
+  /** Lot process time at the plan UPH and speed (pt scales from it with the settings). */
+  ptBase: number
+  /** Per-tool spread of the speed factor around the setting. */
+  perfJit: number
+  /** Good units out / units in (from the settings). */
+  yield: number
+  /** Switched off in the settings: takes no new lots, finishes what it holds, then stops. */
+  off: boolean
   /** Packing / palletizing machine of the shipping line (its state follows the shipping flow). */
   ship?: boolean
   /** Extra animation inputs for the model (AnimState.u). */
@@ -394,9 +406,16 @@ export class World {
   /** Lots finished at any process step (what-if runs measure line throughput from this). */
   stepDone = 0
 
+  /** Machine UPH / OEE / yield and transport speeds (Settings page). */
+  settings: SimSettings
+  /** Line output factor from the yields, against the plan. */
+  private yieldK = 1
+
   /** `lean`: start with thin stocker buffers so what-if runs reach their steady state quickly. */
-  constructor(cfg: Partial<SimConfig> = {}, opts: { lean?: boolean } = {}) {
+  constructor(cfg: Partial<SimConfig> = {}, opts: { lean?: boolean; settings?: SimSettings } = {}) {
     this.cfg = { ...BASE_CONFIG, ...cfg }
+    this.settings = opts.settings ?? loadSettings()
+    this.yieldK = yieldFactor(this.settings)
     const ch = this.L.chargers
     this.chargers = Array.from({ length: Math.max(ch.length, this.cfg.arv) }, (_, i) =>
       i < ch.length ? ch[i] : { pos: [ch[0].pos[0] - (i - ch.length + 1) * 1.6, ch[0].pos[1]] as P2, rotY: ch[0].rotY },
@@ -426,7 +445,7 @@ export class World {
     this.shipping.packIn.push(...this.stockers[11].lots.splice(0, LOTS_PER_PALLET))
     // pre-load most production tools with a lot in progress
     for (const t of this.tools) {
-      if (t.aux) continue
+      if (t.aux || t.off) continue
       if (Math.random() < 0.9) {
         t.lot = this.newLot(this.stageOf(t.proc))
         t.progress = Math.random()
@@ -471,7 +490,7 @@ export class World {
       }
     }
     // a few alarms already active at start
-    for (const t of this.tools) if (Math.random() < 0.035) this.raise(t)
+    for (const t of this.tools) if (!t.off && Math.random() < 0.035) this.raise(t)
   }
 
   private addTool(tp: ToolPlace) {
@@ -482,7 +501,7 @@ export class World {
     const t: Tool = {
       ...tp,
       state: 'idle', reason: tp.aux ? 'Standby' : 'Waiting for material', lot: null, next: null, out: null, progress: 0,
-      pt: tp.aux ? rand(60, 120) : p.count * TAKT * rand(0.74, 0.84),
+      pt: 0, ptBase: tp.aux ? rand(60, 120) : p.count * TAKT * rand(0.74, 0.84), perfJit: rand(0.96, 1.04), yield: 1, off: false,
       inbound: null, outbound: null, alarm: null, history: [], tech: null,
       runS: elapsed * runShare, idleS: elapsed * (1 - runShare) * 0.6, alarmS: elapsed * (1 - runShare) * 0.4,
       unitsToday: 0, uph: tp.aux ? 0 : p.uph, timeline: [], uphHist: [],
@@ -490,6 +509,11 @@ export class World {
       recipe: pick(RECIPES[tp.model] ?? ['STD']),
       params: specs.map(([label, nominal, tol, unit, dec]) => ({ label, nominal, tol, unit, dec, value: nominal })),
       nextAlarm: rand(200, 2400), perf: rand(0.9, 0.98),
+    }
+    t.pt = t.ptBase
+    if (!tp.aux) {
+      this.applyTool(t)
+      t.nextAlarm *= alarmGapFactor(toolMachine(this.settings, t.id, t.proc))
     }
     t.unitsToday = Math.round((t.runS * t.uph * t.perf) / 3600)
     for (let i = 0; i < 72; i++) {
@@ -527,6 +551,31 @@ export class World {
     }
   }
 
+  /** UPH, speed factor, yield and lot time of one production tool from the settings. */
+  private applyTool(t: Tool) {
+    const m = toolMachine(this.settings, t.id, t.proc)
+    const plan = PROCESSES.find(q => q.id === t.proc)!
+    t.off = isOff(this.settings, t.id)
+    t.uph = m.uph
+    t.yield = m.yield
+    t.perf = Math.min(0.995, perfFor(m) * t.perfJit)
+    t.pt = t.ptBase * (plan.uph / m.uph) * (perfFor(DEFAULT_SETTINGS.machines[t.proc]) / perfFor(m))
+  }
+
+  /** Use new settings on the running line (lots in process keep their progress share). */
+  applySettings(s: SimSettings) {
+    const old = this.settings
+    this.settings = s
+    this.yieldK = yieldFactor(s)
+    for (const t of this.tools) {
+      if (t.aux) continue
+      this.applyTool(t)
+      t.nextAlarm *= alarmGapFactor(toolMachine(s, t.id, t.proc)) / alarmGapFactor(toolMachine(old, t.id, t.proc))
+      for (let i = 0; i < t.uphHist.length; i++) t.uphHist[i] = Math.min(t.uphHist[i], t.uph)
+    }
+    this.version++
+  }
+
   stageOf(proc: ProcId) {
     return PROCESSES.findIndex(p => p.id === proc)
   }
@@ -558,7 +607,7 @@ export class World {
     t.alarm.cleared = this.clock
     t.alarm.by = by
     t.alarm = null
-    t.nextAlarm = rand(500, 2600)
+    t.nextAlarm = rand(500, 2600) * (t.aux ? 1 : alarmGapFactor(toolMachine(this.settings, t.id, t.proc)))
     t.state = 'idle'
     t.reason = 'Recovering'
     if (t.aux) {
@@ -660,7 +709,7 @@ export class World {
       const stage = this.stageOf(t.proc)
       const p = PROCESSES[stage]
       // load
-      if (!t.next && !t.inbound && t.state !== 'alarm' && (!t.lot || t.progress > 0.3)) {
+      if (!t.off && !t.next && !t.inbound && t.state !== 'alarm' && (!t.lot || t.progress > 0.3)) {
         const s = this.stockers[stage]
         if (s.lots.length > 0) {
           const lot = s.lots.shift()!
@@ -718,7 +767,7 @@ export class World {
     let best: Tool | null = null
     let bestScore = Infinity
     for (const d of this.tools) {
-      if (d.proc !== nxt.id || d.aux || d.state === 'alarm' || d.next || d.inbound) continue
+      if (d.proc !== nxt.id || d.aux || d.off || d.state === 'alarm' || d.next || d.inbound) continue
       // empty tools first, then the nearest
       const score = (d.lot ? 1000 : 0) + Math.abs(d.pos[0] - t.pos[0]) + Math.abs(d.pos[2] - t.pos[2])
       if (score < bestScore) {
@@ -836,6 +885,12 @@ export class World {
     else if (t.inbound) t.reason = `Waiting for material (${t.inbound.mode} in transit)`
     else if (!this.stockers[stage].lots.length) t.reason = 'Starved – upstream stocker empty'
     else t.reason = 'Waiting for material'
+    if (t.off && !running) t.reason = this.drained(t) ? OFF_REASON : 'Switching off – unloading'
+  }
+
+  /** Switched off and holding nothing. */
+  drained(t: Tool) {
+    return t.off && !t.lot && !t.next && !t.out && !t.inbound && !t.outbound && t.state !== 'alarm'
   }
   private stepTools(dt: number) {
     this.sampleAcc += dt
@@ -847,8 +902,8 @@ export class World {
       if (t.state === 'run') {
         t.activeT += dt
         t.runS += dt
-        t.unitsToday += (t.uph * t.perf * dt) / 3600
-        if (t.proc === 'tnr' && !t.aux) tnrRate += t.uph * t.perf
+        t.unitsToday += (t.uph * t.perf * t.yield * dt) / 3600
+        if (t.proc === 'tnr' && !t.aux) tnrRate += t.uph * t.perf * this.yieldK
         if (!t.aux && t.lot) {
           t.progress += dt / t.pt
           if (t.progress >= 1) t.progress = 1
@@ -856,7 +911,8 @@ export class World {
         t.nextAlarm -= dt
         if (t.nextAlarm <= 0) this.raise(t)
       } else if (t.state === 'idle') {
-        t.idleS += dt
+        // a switched-off tool is not idle time (it is out of the plan)
+        if (!this.drained(t)) t.idleS += dt
         if (t.aux && !t.ship && Math.random() < dt / 40) {
           t.state = 'run'
           t.reason = 'Cycle running'
@@ -958,7 +1014,7 @@ export class World {
       const next = sorted[(idx + 1) % sorted.length]
       const gap = next === v ? Infinity : ahead(loop, v.s, next.s)
       const moving = v.phase === 'free' || v.phase === 'toPick' || v.phase === 'toDrop'
-      let vmax = v.phase === 'free' ? 2.2 : 4.5
+      let vmax = v.phase === 'free' ? this.settings.transport.ohtEmpty : this.settings.transport.ohtLoaded
       let stopAt = Infinity
       if (v.phase === 'toPick' || v.phase === 'toDrop') {
         const port = v.phase === 'toPick' ? v.job!.from.port : v.job!.to.port
@@ -1021,7 +1077,7 @@ export class World {
     const top = CONV_Y + 0.06
     for (const c of this.conv) {
       if (c.phase === 'up') {
-        c.y = Math.min(top, c.y + dt * 0.7)
+        c.y = Math.min(top, c.y + dt * this.settings.transport.convLift)
         // merge onto the belt only into a free gap
         const clear = !this.conv.some(o => o !== c && o.phase === 'move' && Math.min(ahead(loop, o.s, c.s), ahead(loop, c.s, o.s)) < 0.55)
         if (c.y >= top && clear) c.phase = 'move'
@@ -1030,14 +1086,14 @@ export class World {
         // accumulate: keep 0.45 m behind the carrier in front
         let gap = Infinity
         for (const o of this.conv) if (o !== c && o.phase === 'move') gap = Math.min(gap, ahead(loop, c.s, o.s) || Infinity)
-        const ds = Math.max(0, Math.min(rem, dt * 1.2, gap - 0.45))
+        const ds = Math.max(0, Math.min(rem, dt * this.settings.transport.conv, gap - 0.45))
         c.s = (c.s + ds) % loop.length
         if (rem - ds < 0.01) {
           c.s = c.sTo
           c.phase = 'down'
         }
       } else {
-        c.y = Math.max(c.toPort[1], c.y - dt * 0.7)
+        c.y = Math.max(c.toPort[1], c.y - dt * this.settings.transport.convLift)
         if (c.y <= c.toPort[1]) {
           this.onDelivered(c.job)
           ;(c as ConvItem & { gone?: boolean }).gone = true
@@ -1092,7 +1148,7 @@ export class World {
           continue
         }
         a.waitT = 0
-        if (this.followPath(a, dt, 1.5, 2.2)) {
+        if (this.followPath(a, dt, this.settings.transport.arv, 2.2)) {
           if (a.phase === 'toPark') {
             a.phase = 'parked'
             a.heading = this.chargers[a.charger].rotY
@@ -1637,12 +1693,13 @@ export class World {
   }
 
   kpis() {
-    const prod = this.tools.filter(t => !t.aux)
+    const prod = this.tools.filter(t => !t.aux && !this.drained(t))
+    const off = this.tools.filter(t => !t.aux && this.drained(t)).length
     const run = prod.filter(t => t.state === 'run').length
     const idle = prod.filter(t => t.state === 'idle').length
     const alarm = this.tools.filter(t => t.state === 'alarm').length
     const oee =
-      prod.reduce((a, t) => a + (t.runS / (t.runS + t.idleS + t.alarmS)) * t.perf * 0.995, 0) / prod.length
+      prod.reduce((a, t) => a + (t.runS / (t.runS + t.idleS + t.alarmS)) * t.perf * t.yield, 0) / Math.max(1, prod.length)
     const wipLots =
       this.stockers.slice(0, 11).reduce((a, s) => a + s.lots.length, 0) + prod.reduce((a, t) => a + (t.lot ? 1 : 0) + (t.next ? 1 : 0) + (t.out ? 1 : 0), 0) + this.jobs.length
     const hourIdx = (new Date(this.clock).getHours() - 7 + new Date(this.clock).getMinutes() / 60) / 24
@@ -1651,7 +1708,7 @@ export class World {
     const perMode = (m: Mode) => recent.filter(d => d.mode === m)
     const avg = (xs: { dur: number }[]) => (xs.length ? xs.reduce((a, b) => a + b.dur, 0) / xs.length : 0)
     return {
-      run, idle, alarm, total: this.tools.length, prodTotal: prod.length,
+      run, idle, alarm, off, total: this.tools.length, prodTotal: prod.length,
       oee, wipLots, units: this.unitsToday, plan,
       jobsActive: this.jobs.length,
       ohtBusy: this.oht.filter(v => v.phase !== 'free').length,
@@ -1662,7 +1719,9 @@ export class World {
         CONV: { n: perMode('CONV').length, avg: avg(perMode('CONV')) },
         ARV: { n: perMode('ARV').length, avg: avg(perMode('ARV')) },
       },
-      yieldSort: 95.4, yieldAssy: 99.72, yieldFt: 98.86,
+      yieldSort: this.settings.machines.sort.yield * 100,
+      yieldAssy: (['grind', 'saw', 'da', 'wb', 'mold', 'mark', 'pkgsaw'] as const).reduce((a, k) => a * this.settings.machines[k].yield, 1) * 100,
+      yieldFt: this.settings.machines.test.yield * 100,
     }
   }
 }

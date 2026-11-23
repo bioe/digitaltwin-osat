@@ -49,6 +49,8 @@ interface UI {
   warRoom: boolean
   /** What-if analysis page. */
   analysis: boolean
+  /** Simulation settings sheet (UPH / OEE / yield, transport speeds). */
+  settings: boolean
   layers: Layers
   /** Auto-rotate the building. */
   spin: boolean
@@ -69,6 +71,7 @@ interface UI {
   flyTo: (target: [number, number, number], dist?: number) => void
   setWarRoom: (v: boolean) => void
   setAnalysis: (v: boolean) => void
+  setSettings: (v: boolean) => void
   toggle: (k: keyof UI['layers']) => void
 }
 
@@ -83,6 +86,7 @@ export const useUI = create<UI>(set => ({
   fly: null,
   warRoom: false,
   analysis: false,
+  settings: false,
   layers: {
     run: true, idle: true, down: true, ai: true,
     oht: true, conv: true, arv: true, people: true,
@@ -121,8 +125,9 @@ export const useUI = create<UI>(set => ({
   },
   flyTo: (t, dist = 1) =>
     set({ fly: { target: [t[0], t[1] + FLOOR_Y, t[2]], offset: [18 * dist, Math.max(13, 42 * dist), 32 * dist * side(t[2])], key: Math.random() } }),
-  setWarRoom: warRoom => set({ warRoom, analysis: false }),
-  setAnalysis: analysis => set({ analysis, warRoom: false }),
+  setWarRoom: warRoom => set({ warRoom, analysis: false, settings: false }),
+  setAnalysis: analysis => set({ analysis, warRoom: false, settings: false }),
+  setSettings: settings => set({ settings, warRoom: false, analysis: false }),
   toggle: k => set(s => ({ layers: { ...s.layers, [k]: !s.layers[k] } })),
 }))
 

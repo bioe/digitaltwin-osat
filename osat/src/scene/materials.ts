@@ -7,6 +7,9 @@ export const STATUS = {
   alarm: new THREE.Color('#ff3045'),
 }
 export const STATUS_HEX = { run: '#1fd67a', idle: '#ffc534', alarm: '#ff3045' } as const
+/** Tool switched off in the settings. */
+export const OFF_HEX = '#64748b'
+export const OFF_COLOR = new THREE.Color(OFF_HEX)
 export const STATUS_LABEL = { run: 'Production', idle: 'Idle', alarm: 'Alarm / stopped' } as const
 
 const std = (color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>

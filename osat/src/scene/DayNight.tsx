@@ -85,14 +85,16 @@ export function DayNight({ cx }: { cx: number }) {
         intensity={2.1}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-radius={6}
+        // three r18x PCF = 5 taps rotated by per-pixel noise; the tap spread is radius × texel, so a large
+        // radius shows as a screen-door dither on every shadow-receiving surface. Keep it at ~1 texel.
+        shadow-radius={1}
         shadow-camera-left={-125}
         shadow-camera-right={125}
         shadow-camera-top={80}
         shadow-camera-bottom={-80}
         shadow-camera-far={300}
         shadow-bias={-0.0008}
-        shadow-normalBias={0.03}
+        shadow-normalBias={0.08}
       >
         <object3D attach="target" position={[cx, 0, 0]} />
       </directionalLight>

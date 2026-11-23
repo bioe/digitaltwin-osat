@@ -21,3 +21,4 @@ npm run build:osat
 - **Material handling**: 10 OHT and 8 ARV. Lots go tool-to-tool directly when the next tool is ready; free vehicles take the nearest job, with priority for tools that run dry; ARVs charge at transfer ports.
 - **Traffic**: ARVs keep right and stop to give way to other ARVs and people; conveyor carriers queue; OHT vehicles keep spacing on the rail.
 - **Follow**: selecting a vehicle or a person makes the camera follow it.
+- **Settings**: the ⚙ SETTINGS button opens a spreadsheet (sheets *Machines* and *Transport*). Set average UPH, OEE and yield per machine type and the vehicle speeds, then **Save & apply**. Values are saved in the browser (`localStorage`) and used by the live twin and the what-if analysis (`src/sim/settings.ts`).

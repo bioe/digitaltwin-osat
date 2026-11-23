@@ -1,4 +1,5 @@
-import { MODE_LABEL, PROCESSES, PROC_BY_ID, requiredTools } from '../data/processes'
+import { MODE_LABEL, PROCESSES, PROC_BY_ID } from '../data/processes'
+import { requiredFor } from '../sim/settings'
 import { MODELS } from '../models'
 import { STATUS_HEX } from '../scene/materials'
 import { LOTS_PER_PALLET, PACK_END, PALLET_CAP, WRAP_END, WRAP_IN, World, type Tool } from '../sim/world'
@@ -381,8 +382,8 @@ function ZoneView({ w, id }: { w: World; id: string }) {
       <Header kicker={`Zone · ${MODE_LABEL[p.mode]}`} title={p.name} sub={`${p.count} × ${p.toolName}`} />
       <Section title="Capacity sizing">
         <div className="grid grid-cols-3 gap-1.5">
-          <Tile label="UPH / tool" value={fmt(p.uph)} />
-          <Tile label="Required" value={requiredTools(p).toFixed(1)} />
+          <Tile label="UPH / tool" value={fmt(w.settings.machines[p.id].uph)} />
+          <Tile label="Required" value={requiredFor(w.settings.machines[p.id]).toFixed(1)} />
           <Tile label="Installed" value={p.count} />
         </div>
         <p className="mt-2 text-[11.5px] leading-snug text-[var(--ink2)]">{p.basis}</p>
