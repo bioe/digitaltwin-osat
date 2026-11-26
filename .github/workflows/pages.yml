@@ -1,4 +1,4 @@
-# Build the OSAT digital twin from main and publish it to GitHub Pages.
+# Build the OSAT twin (site root) and the Subang twin (/subang/) from main and publish to GitHub Pages.
 name: Deploy OSAT to Pages
 
 on:
@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       - run: npx tsc -p osat/tsconfig.json
       - run: npx vite build osat --base /digitaltwin-osat/ --outDir dist-pages --emptyOutDir
+      # second twin, served under /digitaltwin-osat/subang/
+      - run: npx tsc -p subang/tsconfig.json
+      - run: npx vite build subang --base /digitaltwin-osat/subang/ --outDir ../osat/dist-pages/subang --emptyOutDir
       - uses: actions/upload-pages-artifact@v3
         with:
           path: osat/dist-pages
