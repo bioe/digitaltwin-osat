@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+
+/* same tokens as osat/src/index.css so both twins read as one product */
+:root {
+  --bg: #0b1220;
+  --panel: rgba(10, 19, 34, 0.86);
+  --line: rgba(56, 189, 248, 0.22);
+  --ink: #e6eefb;
+  --ink2: #9fb3cc;
+  --ink3: #6b819e;
+  --cyan: #38bdf8;
+  --power: #ffb020;
+  --water: #38bdf8;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.hud-title {
+  font-family: Rajdhani, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  font-size: 13px;
+}
+.num {
+  font-family: Rajdhani, sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+.btn {
+  font-family: Rajdhani, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  font-size: 13px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(56, 189, 248, 0.06);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn:hover {
+  background: rgba(56, 189, 248, 0.18);
+}
+.btn[aria-pressed='true'] {
+  background: rgba(56, 189, 248, 0.3);
+  border-color: var(--cyan);
+}
