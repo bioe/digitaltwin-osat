@@ -11,11 +11,12 @@ export interface MeterRow {
   cumulative_kwh: number // running register; cumulative litres for water
 }
 
-export type AlertKind = 'power' | 'water' | 'topup'
+export type AlertKind = 'power' | 'water' | 'topup' | 'cutoff'
 export const ALERT: Record<AlertKind, { title: string; detail: string; color: string }> = {
   power: { title: 'High Load', detail: 'Load well above trade baseline', color: '#ff3045' },
   water: { title: 'Possible Leak', detail: 'Continuous overnight flow', color: '#ff3045' },
   topup: { title: 'Top Up Required', detail: 'Prepaid balance almost used up', color: '#ffb020' },
+  cutoff: { title: 'Power Disconnected', detail: 'Supply cut off: prepaid balance used up, payment not made', color: '#a855f7' },
 }
 
 export interface Live {
@@ -47,7 +48,7 @@ const L_M2_DAY: Record<Category, number> = {
   ticketing: 0.8, it: 0.8, money: 0.8, office: 2, lounge: 4, vacant: 0,
 }
 // mock anomalies so the alert visuals have something to show
-const ANOMALY: Record<string, AlertKind> = { G32B: 'power', G17: 'water', G14: 'topup' }
+const ANOMALY: Record<string, AlertKind> = { G32B: 'power', G17: 'water', G14: 'topup', G10B: 'cutoff' }
 
 function hash(s: string) {
   let h = 2166136261
@@ -77,7 +78,7 @@ export function hourly(lot: Lot) {
   const wSum = wAct.reduce((s, x) => s + x, 0)
   const an = ANOMALY[lot.id]
   v = {
-    kwh: act.map((x, h) => peakKw * x * (0.94 + 0.12 * hash(lot.id + h)) * (an === 'power' ? 1.7 : 1)),
+    kwh: act.map((x, h) => peakKw * x * (0.94 + 0.12 * hash(lot.id + h)) * (an === 'power' ? 1.7 : an === 'cutoff' ? 0 : 1)),
     litres: wAct.map((x) => (dayL * x) / wSum + (an === 'water' ? 90 : 0)), // leak: constant flow all night
   }
   cache.set(lot.id, v)
@@ -110,7 +111,7 @@ export function snapshot(at: Date): Snapshot {
     const sofar = (a: number[]) => a.slice(0, h0).reduce((x, y) => x + y, 0) + a[h0] * f
     const l: Live = {
       kw: now(kwh), kwhToday: sofar(kwh), lph: now(litres), m3Today: sofar(litres) / 1000,
-      balanceKwh: ANOMALY[lot.id] === 'topup' ? 3.5 : 120 + hash(lot.id + 'bal') * 800,
+      balanceKwh: ANOMALY[lot.id] === 'cutoff' ? 0 : ANOMALY[lot.id] === 'topup' ? 3.5 : 120 + hash(lot.id + 'bal') * 800,
       alert: ANOMALY[lot.id] ?? null,
     }
     s.live[lot.id] = l

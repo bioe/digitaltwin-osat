@@ -150,7 +150,7 @@ function Detail() {
       </div>
       <div className="mono text-[10px] text-[var(--ink3)]">
         cumulative_kwh {n(meter.cumulative_kwh)} · balance_kwh{' '}
-        <span style={{ color: live.alert === 'topup' ? ALERT.topup.color : undefined }}>{n(live.balanceKwh)}</span>
+        <span style={{ color: live.alert === 'topup' || live.alert === 'cutoff' ? ALERT[live.alert].color : undefined }}>{n(live.balanceKwh)}</span>
       </div>
       <Chart lot={lot} kind="power" />
       <div className="hud-title mt-3">Water meter</div>
