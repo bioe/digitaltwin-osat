@@ -3,6 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Billboard, Edges, OrbitControls, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { FLOOR_Y, LOTS, SLABS, ZONES, box, type Floor, type Lot } from '../data/shops'
+import { ALERT } from '../data/meters'
 import { lotColor, useStore } from '../store'
 
 const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0]
@@ -62,7 +63,7 @@ function Logo({ name, y, r }: { name: string; y: number; r: number }) {
   )
 }
 
-function AlertRing({ r }: { r: number }) {
+function AlertRing({ r, color }: { r: number; color: string }) {
   const ref = useRef<THREE.Mesh>(null)
   useFrame(({ clock }) => {
     const t = (clock.elapsedTime * 0.8) % 1
@@ -72,7 +73,7 @@ function AlertRing({ r }: { r: number }) {
   return (
     <mesh ref={ref} rotation={FLAT} position={[0, 0.08, 0]} raycast={() => null}>
       <ringGeometry args={[r, r + 0.5, 48]} />
-      <meshBasicMaterial color="#ff3045" transparent toneMapped={false} />
+      <meshBasicMaterial color={color} transparent toneMapped={false} />
     </mesh>
   )
 }
@@ -118,7 +119,7 @@ function Shop({ lot }: { lot: Lot }) {
           <Logo name={lot.logo} y={h + 2.2 + logoR} r={logoR} />
         </>
       )}
-      {alert && <AlertRing r={Math.max(b.w, b.d) * 0.6} />}
+      {alert && <AlertRing r={Math.max(b.w, b.d) * 0.6} color={ALERT[alert].color} />}
     </group>
   )
 }

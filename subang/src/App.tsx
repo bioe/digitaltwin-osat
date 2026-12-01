@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { rows } from './data/meters'
+import { ALERT, rows } from './data/meters'
 import { CATEGORY, LOTS, areaM2, type Lot } from './data/shops'
 import { Scene } from './scene/Scene'
 import { RAMP, useStore, type FloorView, type Metric } from './store'
@@ -34,8 +34,10 @@ function TopBar() {
   const alerts = Object.values(snap.live).filter((l) => l.alert).length
   return (
     <header className="panel absolute top-3 left-3 right-3 flex items-center gap-4 px-4 py-2 z-10">
+      <img src={`${import.meta.env.BASE_URL}bioenergy.png`} alt="Bioenergy Projects" className="h-11" />
       <div>
-        <div className="hud-title text-base!">Subang Airport · Utility Twin</div>
+        <div className="hud-title text-base! leading-4! text-white!">Digital Twin AI Smart Metering</div>
+        <div className="hud-title text-[11px]! leading-4!">by Bioenergy Projects</div>
         <div className="mono text-[10px] text-[var(--ink3)]">
           {snap.at.toLocaleString('en-MY')} · <span className="text-[var(--power)]">MOCK DATA</span>
         </div>
@@ -74,7 +76,7 @@ function Ranking() {
           <div className="flex justify-between text-xs gap-2">
             <span className="truncate">
               <span className="mono text-[var(--ink3)]">{l.id}</span> {l.brand}
-              {snap.live[l.id].alert && <span className="text-[#ff3045]"> ●</span>}
+              {snap.live[l.id].alert && <span style={{ color: ALERT[snap.live[l.id].alert!].color }}> ●</span>}
             </span>
             <span className="num shrink-0">{water ? `${n(val(l), 0)} L/h` : `${n(val(l))} kW`}</span>
           </div>
@@ -83,6 +85,17 @@ function Ranking() {
           </div>
         </button>
       ))}
+      <div className="hud-title mt-3 mb-1">Alerts</div>
+      {LOTS.filter((l) => snap.live[l.id].alert).map((l) => {
+        const a = ALERT[snap.live[l.id].alert!]
+        return (
+          <button key={l.id} onClick={() => set({ sel: l.id })}
+            className="block w-full text-left px-1 py-1 rounded cursor-pointer hover:bg-white/5 text-xs">
+            <span style={{ color: a.color }}>● {a.title}</span>
+            <span className="text-[var(--ink2)]"> · <span className="mono text-[var(--ink3)]">{l.id}</span> {l.brand}</span>
+          </button>
+        )
+      })}
     </aside>
   )
 }
@@ -124,8 +137,8 @@ function Detail() {
         </div>
       </div>
       {live.alert && (
-        <div className="mt-3 text-xs px-2 py-1 rounded border border-[#ff3045] text-[#ff8a96] bg-[#ff3045]/10">
-          {live.alert === 'water' ? 'Continuous overnight flow — possible leak' : 'Load well above trade baseline'}
+        <div className="mt-3 text-xs px-2 py-1 rounded border" style={{ borderColor: ALERT[live.alert].color, color: ALERT[live.alert].color }}>
+          <b>{ALERT[live.alert].title}</b> — {ALERT[live.alert].detail}
         </div>
       )}
       <div className="hud-title mt-4" style={{ color: 'var(--power)' }}>Power meter <span className="mono text-[10px] text-[var(--ink3)]">{meter.meter_sn}</span></div>
@@ -133,7 +146,10 @@ function Detail() {
         <div><span className="num text-2xl">{n(live.kw, 2)}</span> <span className="text-xs text-[var(--ink2)]">kW now</span></div>
         <div><span className="num text-2xl">{n(live.kwhToday)}</span> <span className="text-xs text-[var(--ink2)]">kWh today</span></div>
       </div>
-      <div className="mono text-[10px] text-[var(--ink3)]">cumulative_kwh {n(meter.cumulative_kwh)}</div>
+      <div className="mono text-[10px] text-[var(--ink3)]">
+        cumulative_kwh {n(meter.cumulative_kwh)} · balance_kwh{' '}
+        <span style={{ color: live.alert === 'topup' ? ALERT.topup.color : undefined }}>{n(live.balanceKwh)}</span>
+      </div>
       <Chart lot={lot} kind="power" />
       <div className="hud-title mt-3">Water meter</div>
       <div className="flex gap-6 my-1">

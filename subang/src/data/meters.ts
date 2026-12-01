@@ -11,12 +11,20 @@ export interface MeterRow {
   cumulative_kwh: number // running register; cumulative litres for water
 }
 
+export type AlertKind = 'power' | 'water' | 'topup'
+export const ALERT: Record<AlertKind, { title: string; detail: string; color: string }> = {
+  power: { title: 'High Load', detail: 'Load well above trade baseline', color: '#ff3045' },
+  water: { title: 'Possible Leak', detail: 'Continuous overnight flow', color: '#ff3045' },
+  topup: { title: 'Top Up Required', detail: 'Prepaid balance almost used up', color: '#ffb020' },
+}
+
 export interface Live {
   kw: number
   kwhToday: number
   lph: number // litres per hour right now
   m3Today: number
-  alert: 'power' | 'water' | null
+  balanceKwh: number // prepaid credit left, `balance_kwh` in the DB
+  alert: AlertKind | null
 }
 export interface Snapshot {
   at: Date
@@ -39,7 +47,7 @@ const L_M2_DAY: Record<Category, number> = {
   ticketing: 0.8, it: 0.8, money: 0.8, office: 2, lounge: 4, vacant: 0,
 }
 // mock anomalies so the alert visuals have something to show
-const ANOMALY: Record<string, 'power' | 'water'> = { G32B: 'power', G17: 'water' }
+const ANOMALY: Record<string, AlertKind> = { G32B: 'power', G17: 'water', G14: 'topup' }
 
 function hash(s: string) {
   let h = 2166136261
@@ -102,6 +110,7 @@ export function snapshot(at: Date): Snapshot {
     const sofar = (a: number[]) => a.slice(0, h0).reduce((x, y) => x + y, 0) + a[h0] * f
     const l: Live = {
       kw: now(kwh), kwhToday: sofar(kwh), lph: now(litres), m3Today: sofar(litres) / 1000,
+      balanceKwh: ANOMALY[lot.id] === 'topup' ? 3.5 : 120 + hash(lot.id + 'bal') * 800,
       alert: ANOMALY[lot.id] ?? null,
     }
     s.live[lot.id] = l
