@@ -4,7 +4,7 @@ import { Billboard, Edges, OrbitControls, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { FLOOR_Y, LOTS, SLABS, ZONES, box, type Floor, type Lot } from '../data/shops'
 import { ALERT } from '../data/meters'
-import { lotColor, useStore } from '../store'
+import { THEME, lotColor, useStore } from '../store'
 
 const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0]
 
@@ -21,9 +21,12 @@ function textTexture(w: number, d: number, lines: [string, string?], ink = '#fff
   const put = (s: string, y: number, maxH: number, weight: number) => {
     const size = Math.min(maxH, (c.width * 0.92) / (s.length * 0.58))
     ctx.font = `${weight} ${size}px Inter, system-ui, sans-serif`
-    ctx.lineWidth = size * 0.18
-    ctx.strokeStyle = 'rgba(8,14,26,0.85)'
-    ctx.strokeText(s, c.width / 2, y)
+    if (ink === '#ffffff') {
+      // dark outline keeps white roof text readable on any heat colour
+      ctx.lineWidth = size * 0.18
+      ctx.strokeStyle = 'rgba(8,14,26,0.85)'
+      ctx.strokeText(s, c.width / 2, y)
+    }
     ctx.fillStyle = ink
     ctx.fillText(s, c.width / 2, y)
   }
@@ -83,13 +86,14 @@ function Shop({ lot }: { lot: Lot }) {
   const sel = useStore((s) => s.sel === lot.id)
   const alert = useStore((s) => s.snap.live[lot.id].alert)
   const set = useStore((s) => s.set)
+  const th = THEME[useStore((s) => s.theme)]
   const b = box(lot.r, lot.floor)
   const b2 = lot.r2 && box(lot.r2, lot.floor)
   const small = Math.min(b.w, b.d) < 3.2
   const h = lot.seating ? 0.5 : small ? 2.2 : 3.4
   const logoR = Math.min(1.9, Math.max(1.15, Math.min(b.w, b.d) * 0.42))
   const mat = <meshStandardMaterial color={color} roughness={0.55} emissive={color} emissiveIntensity={sel ? 0.55 : 0.22} />
-  const edges = <Edges color={sel ? '#ffffff' : '#0b1220'} lineWidth={sel ? 3 : 1} />
+  const edges = <Edges color={sel ? th.selEdge : th.shopEdge} lineWidth={sel ? 3 : 1} />
   return (
     <group
       position={[b.x, FLOOR_Y[lot.floor], b.z]}
@@ -114,9 +118,11 @@ function Shop({ lot }: { lot: Lot }) {
         <>
           <mesh position={[0, h + 1.1, 0]} raycast={() => null}>
             <cylinderGeometry args={[0.05, 0.05, 2.2]} />
-            <meshBasicMaterial color="#e6eefb" />
+            <meshBasicMaterial color={th.stem} />
           </mesh>
-          <Logo name={lot.logo} y={h + 2.2 + logoR} r={logoR} />
+          <Suspense fallback={null}>
+            <Logo name={lot.logo} y={h + 2.2 + logoR} r={logoR} />
+          </Suspense>
         </>
       )}
       {alert && <AlertRing r={Math.max(b.w, b.d) * 0.6} color={ALERT[alert].color} />}
@@ -126,6 +132,7 @@ function Shop({ lot }: { lot: Lot }) {
 
 function FloorLevel({ floor }: { floor: Floor }) {
   const view = useStore((s) => s.view)
+  const th = THEME[useStore((s) => s.theme)]
   if (view !== 'ALL' && view !== floor) return null
   const ghost = floor === 'M' && view === 'ALL' // see G through the mezzanine slab
   return (
@@ -135,8 +142,8 @@ function FloorLevel({ floor }: { floor: Floor }) {
         return (
           <mesh key={i} position={[b.x, FLOOR_Y[floor] - 0.26, b.z]} receiveShadow={!ghost}>
             <boxGeometry args={[b.w, 0.5, b.d]} />
-            <meshStandardMaterial color="#17263d" roughness={0.9} transparent={ghost} opacity={ghost ? 0.16 : 1} depthWrite={!ghost} />
-            <Edges color="#38bdf8" />
+            <meshStandardMaterial color={th.slab} roughness={0.9} transparent={ghost} opacity={ghost ? 0.16 : 1} depthWrite={!ghost} />
+            <Edges color={th.edge} />
           </mesh>
         )
       })}
@@ -146,9 +153,9 @@ function FloorLevel({ floor }: { floor: Floor }) {
           <group key={z.label} position={[b.x, FLOOR_Y[floor], b.z]}>
             <mesh rotation={FLAT} position={[0, 0.02, 0]} raycast={() => null}>
               <planeGeometry args={[b.w, b.d]} />
-              <meshBasicMaterial color="#38bdf8" transparent opacity={0.07} depthWrite={false} />
+              <meshBasicMaterial color={th.edge} transparent opacity={0.07} depthWrite={false} />
             </mesh>
-            <FlatLabel w={b.w} d={b.d} y={0.04} lines={[z.label]} ink="#7fa3c7" />
+            <FlatLabel w={b.w} d={b.d} y={0.04} lines={[z.label]} ink={th.zoneInk} />
           </group>
         )
       })}
@@ -159,10 +166,12 @@ function FloorLevel({ floor }: { floor: Floor }) {
 
 export function Scene() {
   const set = useStore((s) => s.set)
+  const theme = useStore((s) => s.theme)
+  const th = THEME[theme]
   return (
     <Canvas shadows camera={{ position: [0, 118, 92], fov: 40, near: 1, far: 600 }} onPointerMissed={() => set({ sel: null })}>
-      <color attach="background" args={['#0b1220']} />
-      <fog attach="fog" args={['#0b1220', 160, 380]} />
+      <color attach="background" args={[th.bg]} />
+      <fog attach="fog" args={[th.bg, 160, 380]} />
       <ambientLight intensity={1.1} />
       <directionalLight
         position={[40, 90, 50]} intensity={1.6} castShadow
@@ -171,9 +180,9 @@ export function Scene() {
       />
       <mesh rotation={FLAT} position={[0, -0.55, -20]} receiveShadow>
         <planeGeometry args={[600, 600]} />
-        <meshStandardMaterial color="#0d1728" roughness={1} />
+        <meshStandardMaterial color={th.ground} roughness={1} />
       </mesh>
-      <gridHelper args={[600, 120, '#16324d', '#122238']} position={[0, -0.53, -20]} />
+      <gridHelper key={theme} args={[600, 120, th.grid[0], th.grid[1]]} position={[0, -0.53, -20]} />
       <Suspense fallback={null}>
         <FloorLevel floor="G" />
         <FloorLevel floor="M" />

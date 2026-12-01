@@ -3,14 +3,14 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { ALERT, rows } from './data/meters'
 import { CATEGORY, LOTS, areaM2, type Lot } from './data/shops'
 import { Scene } from './scene/Scene'
-import { RAMP, useStore, type FloorView, type Metric } from './store'
+import { THEME, useStore, type FloorView, type Metric } from './store'
 
 const n = (v: number, d = 1) => v.toLocaleString('en-MY', { minimumFractionDigits: d, maximumFractionDigits: d })
 const logoUrl = (name: string) => `${import.meta.env.BASE_URL}logos/${name}.png`
 
 function Kpi({ label, value, unit, color }: { label: string; value: string; unit: string; color?: string }) {
   return (
-    <div className="px-4 border-l border-[var(--line)]">
+    <div className="px-4 w-36 shrink-0 border-l border-[var(--line)]">
       <div className="text-[10px] uppercase tracking-widest text-[var(--ink3)]">{label}</div>
       <div className="num text-2xl leading-6" style={{ color }}>
         {value} <span className="text-xs text-[var(--ink2)]">{unit}</span>
@@ -19,25 +19,23 @@ function Kpi({ label, value, unit, color }: { label: string; value: string; unit
   )
 }
 
-function Toggle<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <div className="flex gap-1">
-      {options.map(([v, label]) => (
-        <button key={v} className="btn" aria-pressed={value === v} onClick={() => onChange(v)}>{label}</button>
-      ))}
-    </div>
+    <select className="btn" aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
+      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+    </select>
   )
 }
 
 function TopBar() {
-  const { snap, metric, view, set } = useStore()
+  const { snap, metric, view, theme, set } = useStore()
   const alerts = Object.values(snap.live).filter((l) => l.alert).length
   return (
     <header className="panel absolute top-3 left-3 right-3 flex items-center gap-4 px-4 py-2 z-10">
-      <img src={`${import.meta.env.BASE_URL}bioenergy.png`} alt="Bioenergy Projects" className="h-11" />
+      <img src={`${import.meta.env.BASE_URL}bioenergy${theme === 'light' ? '-navy' : ''}.png`} alt="Bioenergy" className="h-11" />
       <div>
-        <div className="hud-title text-base! leading-4! text-white!">Digital Twin AI Smart Metering</div>
-        <div className="hud-title text-[11px]! leading-4!">by Bioenergy Projects</div>
+        <div className="hud-title text-lg! leading-5! text-[var(--ink)]!">Ai Utility Twin</div>
+        <div className="hud-title text-[11px]! leading-4!">by Bioenergy</div>
         <div className="mono text-[10px] text-[var(--ink3)]">
           {snap.at.toLocaleString('en-MY')} · <span className="text-[var(--power)]">MOCK DATA</span>
         </div>
@@ -47,11 +45,15 @@ function TopBar() {
       <Kpi label="Flow now" value={n(snap.totalLph, 0)} unit="L/h" color="var(--water)" />
       <Kpi label="Water today" value={n(snap.totalM3)} unit="m³" color="var(--water)" />
       <Kpi label="Alerts" value={String(alerts)} unit="" color={alerts ? '#ff3045' : undefined} />
-      <div className="ml-auto flex gap-4">
-        <Toggle<Metric> value={metric} onChange={(metric) => set({ metric })}
+      <div className="ml-auto flex gap-2">
+        <Select<Metric> label="Metric" value={metric} onChange={(metric) => set({ metric })}
           options={[['power', 'POWER'], ['water', 'WATER'], ['category', 'TENANT MIX']]} />
-        <Toggle<FloorView> value={view} onChange={(view) => set({ view })}
-          options={[['ALL', 'ALL'], ['G', 'G FLOOR'], ['M', 'M FLOOR']]} />
+        <Select<FloorView> label="Floor" value={view} onChange={(view) => set({ view })}
+          options={[['ALL', 'ALL FLOORS'], ['G', 'G FLOOR'], ['M', 'M FLOOR']]} />
+        <button className="btn" title="Switch light / dark mode" aria-label="Switch light / dark mode"
+          onClick={() => set({ theme: theme === 'dark' ? 'light' : 'dark' })}>
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
         <button className="btn" title="Toggle fullscreen (Esc to exit)" aria-label="Toggle fullscreen"
           onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>
           ⛶
@@ -72,7 +74,7 @@ function Ranking() {
       <div className="hud-title mb-2">Top {water ? 'water' : 'power'} users</div>
       {top.map((l) => (
         <button key={l.id} onClick={() => set({ sel: l.id })}
-          className={`block w-full text-left px-1 py-1 rounded cursor-pointer hover:bg-white/5 ${sel === l.id ? 'bg-white/10' : ''}`}>
+          className={`block w-full text-left px-1 py-1 rounded cursor-pointer hover:bg-[var(--hover)] ${sel === l.id ? 'bg-[var(--sel)]' : ''}`}>
           <div className="flex justify-between text-xs gap-2">
             <span className="truncate">
               <span className="mono text-[var(--ink3)]">{l.id}</span> {l.brand}
@@ -80,7 +82,7 @@ function Ranking() {
             </span>
             <span className="num shrink-0">{water ? `${n(val(l), 0)} L/h` : `${n(val(l))} kW`}</span>
           </div>
-          <div className="h-1 mt-0.5 rounded bg-white/5">
+          <div className="h-1 mt-0.5 rounded bg-[var(--hover)]">
             <div className="h-1 rounded" style={{ width: `${(val(l) / max) * 100}%`, background: water ? 'var(--water)' : 'var(--power)' }} />
           </div>
         </button>
@@ -90,7 +92,7 @@ function Ranking() {
         const a = ALERT[snap.live[l.id].alert!]
         return (
           <button key={l.id} onClick={() => set({ sel: l.id })}
-            className="block w-full text-left px-1 py-1 rounded cursor-pointer hover:bg-white/5 text-xs">
+            className="block w-full text-left px-1 py-1 rounded cursor-pointer hover:bg-[var(--hover)] text-xs">
             <span style={{ color: a.color }}>● {a.title}</span>
             <span className="text-[var(--ink2)]"> · <span className="mono text-[var(--ink3)]">{l.id}</span> {l.brand}</span>
           </button>
@@ -108,9 +110,9 @@ function Chart({ lot, kind }: { lot: Lot; kind: 'power' | 'water' }) {
     <div className="h-24">
       <ResponsiveContainer>
         <AreaChart data={data} margin={{ top: 4, right: 4, left: -22, bottom: 0 }}>
-          <XAxis dataKey="h" type="number" domain={[0, 23]} tickCount={7} tick={{ fill: '#6b819e', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#6b819e', fontSize: 10 }} />
-          <Tooltip contentStyle={{ background: '#0a1322', border: '1px solid #1e3a5f', fontSize: 11 }}
+          <XAxis dataKey="h" type="number" domain={[0, 23]} tickCount={7} tick={{ fill: 'var(--ink3)', fontSize: 10 }} />
+          <YAxis tick={{ fill: 'var(--ink3)', fontSize: 10 }} />
+          <Tooltip contentStyle={{ background: 'var(--bg)', border: '1px solid var(--line)', fontSize: 11 }}
             labelFormatter={(h) => `${h}:00`} formatter={(v) => [`${v} ${kind === 'power' ? 'kWh' : 'L'}`, '']} />
           <Area dataKey="v" stroke={color} fill={color} fillOpacity={0.25} isAnimationActive={false} />
         </AreaChart>
@@ -163,6 +165,7 @@ function Detail() {
 
 function Legend() {
   const metric = useStore((s) => s.metric)
+  const theme = useStore((s) => s.theme)
   return (
     <div className="panel absolute left-3 bottom-3 p-3 z-10 text-xs">
       {metric === 'category' ? (
@@ -176,7 +179,7 @@ function Legend() {
       ) : (
         <>
           <div className="hud-title mb-1">{metric === 'power' ? 'Power draw (kW)' : 'Water flow (L/h)'}</div>
-          <div className="w-56 h-2 rounded" style={{ background: `linear-gradient(90deg, ${RAMP[metric].join(',')})` }} />
+          <div className="w-56 h-2 rounded" style={{ background: `linear-gradient(90deg, ${THEME[theme][metric].join(',')})` }} />
           <div className="flex justify-between text-[var(--ink3)] mt-0.5"><span>low</span><span>high</span></div>
         </>
       )}
@@ -186,6 +189,15 @@ function Legend() {
 
 export function App() {
   const tick = useStore((s) => s.tick)
+  const theme = useStore((s) => s.theme)
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem('theme', theme)
+    } catch {
+      /* storage blocked: theme is just not remembered */
+    }
+  }, [theme])
   useEffect(() => {
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)

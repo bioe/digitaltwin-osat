@@ -11,6 +11,22 @@
   --cyan: #38bdf8;
   --power: #ffb020;
   --water: #38bdf8;
+  --hover: rgba(255, 255, 255, 0.06);
+  --sel: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme='light'] {
+  --bg: #e8eef5;
+  --panel: rgba(255, 255, 255, 0.9);
+  --line: rgba(2, 132, 199, 0.3);
+  --ink: #0f1b2e;
+  --ink2: #40566f;
+  --ink3: #64788f;
+  --cyan: #0277b6;
+  --power: #b86e00;
+  --water: #0277b6;
+  --hover: rgba(15, 27, 46, 0.06);
+  --sel: rgba(15, 27, 46, 0.12);
 }
 
 html,
@@ -58,6 +74,10 @@ body,
   color: var(--ink);
   cursor: pointer;
   transition: background 0.15s;
+}
+.btn option {
+  background: var(--bg);
+  color: var(--ink);
 }
 .btn:hover {
   background: rgba(56, 189, 248, 0.18);
