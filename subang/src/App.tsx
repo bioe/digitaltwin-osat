@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ALERT, rows } from './data/meters'
+import { ALERT, rows, tempOk } from './data/meters'
 import { CATEGORY, LOTS, areaM2, type Lot } from './data/shops'
 import { Scene } from './scene/Scene'
 import { THEME, useStore, type FloorView, type Metric } from './store'
@@ -158,7 +158,7 @@ function Detail() {
       </div>
       <div className="flex gap-6 mt-2">
         {live.tempC.map((t, i) => (
-          <div key={i}><span className="num text-lg">{n(t, 1)}</span> <span className="text-xs text-[var(--ink2)]">°C L{i + 1}</span></div>
+          <div key={i}><span className="num text-lg" style={{ color: tempOk(t) ? undefined : ALERT.temp.color }}>{n(t, 1)}</span> <span className="text-xs text-[var(--ink2)]">°C L{i + 1}</span></div>
         ))}
       </div>
       <div className="hud-title mt-3">Water meter</div>

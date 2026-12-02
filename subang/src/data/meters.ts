@@ -11,11 +11,15 @@ export interface MeterRow {
   cumulative_kwh: number // running register; cumulative litres for water
 }
 
-export type AlertKind = 'power' | 'water' | 'topup' | 'cutoff'
+export type AlertKind = 'power' | 'water' | 'topup' | 'cutoff' | 'temp'
+/** Normal terminal temperature band in °C. Any phase outside it raises the `temp` alert. */
+export const TEMP_OK = [30, 35] as const
+export const tempOk = (t: number) => t >= TEMP_OK[0] && t <= TEMP_OK[1]
 export const ALERT: Record<AlertKind, { title: string; detail: string; color: string }> = {
   power: { title: 'High Load', detail: 'Load well above trade baseline', color: '#ff3045' },
   water: { title: 'Possible Leak', detail: 'Continuous overnight flow', color: '#ff3045' },
   topup: { title: 'Top Up Required', detail: 'Prepaid balance almost used up', color: '#ffb020' },
+  temp: { title: 'Temperature Alarm', detail: `Phase temperature outside ${TEMP_OK[0]}-${TEMP_OK[1]} °C`, color: '#ff3045' },
   cutoff: { title: 'Power Disconnected', detail: 'Supply cut off: prepaid balance used up, payment not made', color: '#a855f7' },
 }
 
@@ -49,6 +53,7 @@ const L_M2_DAY: Record<Category, number> = {
   ticketing: 0.8, it: 0.8, money: 0.8, office: 2, lounge: 4, vacant: 0,
 }
 // mock anomalies so the alert visuals have something to show
+const HOT_L2 = 'G24' // mock overheating terminal on one phase
 const ANOMALY: Record<string, AlertKind> = { G32B: 'power', G17: 'water', G14: 'topup', G10B: 'cutoff' }
 
 function hash(s: string) {
@@ -110,13 +115,14 @@ export function snapshot(at: Date): Snapshot {
     const wob = 1 + 0.05 * Math.sin(at.getTime() / 7000 + hash(lot.id) * 6.28)
     const now = (a: number[]) => (a[h0] * (1 - f) + a[h1] * f) * wob
     const sofar = (a: number[]) => a.slice(0, h0).reduce((x, y) => x + y, 0) + a[h0] * f
-    // mock: ambient 30 °C plus a rise that follows load, small fixed spread between phases
-    const rise = 22 * (now(kwh) / (Math.max(...kwh) || 1)) * (ANOMALY[lot.id] === 'power' ? 1.7 : 1)
+    // mock: stays inside TEMP_OK at any load (30.5 to ~34.5), small fixed spread between phases
+    const rise = 3 * (now(kwh) / (Math.max(...kwh) || 1))
+    const tempC = [0, 1, 2].map((p) => 30.5 + rise + hash(lot.id + 'L' + p) * 0.8 + (lot.id === HOT_L2 && p === 1 ? 9 : 0)) as Live['tempC']
     const l: Live = {
-      tempC: [0, 1, 2].map((p) => 30 + rise + hash(lot.id + 'L' + p) * 4) as Live['tempC'],
+      tempC,
       kw: now(kwh), kwhToday: sofar(kwh), lph: now(litres), m3Today: sofar(litres) / 1000,
       balanceKwh: ANOMALY[lot.id] === 'cutoff' ? 0 : ANOMALY[lot.id] === 'topup' ? 3.5 : 120 + hash(lot.id + 'bal') * 800,
-      alert: ANOMALY[lot.id] ?? null,
+      alert: ANOMALY[lot.id] ?? (tempC.every(tempOk) ? null : 'temp'),
     }
     s.live[lot.id] = l
     s.maxKw = Math.max(s.maxKw, l.kw)
