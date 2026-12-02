@@ -102,19 +102,23 @@ function Ranking() {
   )
 }
 
-function Chart({ lot, kind }: { lot: Lot; kind: 'power' | 'water' }) {
+/** Power (left axis, kWh) and water (right axis, L) per hour on one chart. */
+function Chart({ lot }: { lot: Lot }) {
   const at = useStore((s) => s.snap.at)
-  const data = rows(lot, kind, at).map((r) => ({ h: new Date(r.date_read).getHours(), v: +r.value.toFixed(2) }))
-  const color = kind === 'power' ? '#ffb020' : '#38bdf8'
+  const water = rows(lot, 'water', at)
+  const data = rows(lot, 'power', at).map((r, i) => ({ h: i, kwh: +r.value.toFixed(2), l: +water[i].value.toFixed(2) }))
+  const P = '#ffb020', W = '#38bdf8'
   return (
-    <div className="h-24">
+    <div className="h-32">
       <ResponsiveContainer>
-        <AreaChart data={data} margin={{ top: 4, right: 4, left: -22, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 4, right: -22, left: -22, bottom: 0 }}>
           <XAxis dataKey="h" type="number" domain={[0, 23]} tickCount={7} tick={{ fill: 'var(--ink3)', fontSize: 10 }} />
-          <YAxis tick={{ fill: 'var(--ink3)', fontSize: 10 }} />
+          <YAxis yAxisId="p" tick={{ fill: P, fontSize: 10 }} />
+          <YAxis yAxisId="w" orientation="right" tick={{ fill: W, fontSize: 10 }} />
           <Tooltip contentStyle={{ background: 'var(--bg)', border: '1px solid var(--line)', fontSize: 11 }}
-            labelFormatter={(h) => `${h}:00`} formatter={(v) => [`${v} ${kind === 'power' ? 'kWh' : 'L'}`, '']} />
-          <Area dataKey="v" stroke={color} fill={color} fillOpacity={0.25} isAnimationActive={false} />
+            labelFormatter={(h) => `${h}:00`} formatter={(v, name) => [`${v} ${name}`, '']} />
+          <Area yAxisId="p" dataKey="kwh" name="kWh" stroke={P} fill={P} fillOpacity={0.25} isAnimationActive={false} />
+          <Area yAxisId="w" dataKey="l" name="L" stroke={W} fill={W} fillOpacity={0.25} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -152,13 +156,18 @@ function Detail() {
         cumulative_kwh {n(meter.cumulative_kwh)} · balance_kwh{' '}
         <span style={{ color: live.alert === 'topup' || live.alert === 'cutoff' ? ALERT[live.alert].color : undefined }}>{n(live.balanceKwh)}</span>
       </div>
-      <Chart lot={lot} kind="power" />
+      <div className="flex gap-6 mt-2">
+        {live.tempC.map((t, i) => (
+          <div key={i}><span className="num text-lg">{n(t, 1)}</span> <span className="text-xs text-[var(--ink2)]">°C L{i + 1}</span></div>
+        ))}
+      </div>
       <div className="hud-title mt-3">Water meter</div>
       <div className="flex gap-6 my-1">
         <div><span className="num text-2xl">{n(live.lph, 0)}</span> <span className="text-xs text-[var(--ink2)]">L/h now</span></div>
         <div><span className="num text-2xl">{n(live.m3Today, 2)}</span> <span className="text-xs text-[var(--ink2)]">m³ today</span></div>
       </div>
-      <Chart lot={lot} kind="water" />
+      <div className="hud-title mt-3">Today, per hour: <span style={{ color: '#ffb020' }}>power kWh</span> · <span style={{ color: '#38bdf8' }}>water L</span></div>
+      <Chart lot={lot} />
     </aside>
   )
 }

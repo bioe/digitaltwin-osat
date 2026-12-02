@@ -25,6 +25,7 @@ export interface Live {
   lph: number // litres per hour right now
   m3Today: number
   balanceKwh: number // prepaid credit left, `balance_kwh` in the DB
+  tempC: [number, number, number] // terminal temperature per phase L1, L2, L3
   alert: AlertKind | null
 }
 export interface Snapshot {
@@ -109,7 +110,10 @@ export function snapshot(at: Date): Snapshot {
     const wob = 1 + 0.05 * Math.sin(at.getTime() / 7000 + hash(lot.id) * 6.28)
     const now = (a: number[]) => (a[h0] * (1 - f) + a[h1] * f) * wob
     const sofar = (a: number[]) => a.slice(0, h0).reduce((x, y) => x + y, 0) + a[h0] * f
+    // mock: ambient 30 °C plus a rise that follows load, small fixed spread between phases
+    const rise = 22 * (now(kwh) / (Math.max(...kwh) || 1)) * (ANOMALY[lot.id] === 'power' ? 1.7 : 1)
     const l: Live = {
+      tempC: [0, 1, 2].map((p) => 30 + rise + hash(lot.id + 'L' + p) * 4) as Live['tempC'],
       kw: now(kwh), kwhToday: sofar(kwh), lph: now(litres), m3Today: sofar(litres) / 1000,
       balanceKwh: ANOMALY[lot.id] === 'cutoff' ? 0 : ANOMALY[lot.id] === 'topup' ? 3.5 : 120 + hash(lot.id + 'bal') * 800,
       alert: ANOMALY[lot.id] ?? null,
